@@ -106,18 +106,44 @@ function Install-SkillFolder {
         throw "Invalid skill source: $Source"
     }
 
-    New-Item -ItemType Directory -Path $Root -Force | Out-Null
-    $Destination = Join-Path $Root $Name
-
-    if (Test-Path -LiteralPath $Destination) {
-        $BackupRoot = Join-Path $Root ".clinical-ai-agent-research-backups\$BackupStamp"
-        New-Item -ItemType Directory -Path $BackupRoot -Force | Out-Null
-        Move-Item -LiteralPath $Destination -Destination (Join-Path $BackupRoot $Name)
+    $ResolvedRoot = [System.IO.Path]::GetFullPath($Root)
+    New-Item -ItemType Directory -Path $ResolvedRoot -Force | Out-Null
+    $RootPrefix = $ResolvedRoot.TrimEnd([System.IO.Path]::DirectorySeparatorChar) + [System.IO.Path]::DirectorySeparatorChar
+    $Destination = [System.IO.Path]::GetFullPath((Join-Path $ResolvedRoot $Name))
+    $Stage = [System.IO.Path]::GetFullPath((Join-Path $ResolvedRoot (".clinical-ai-agent-research-stage-" + [guid]::NewGuid().ToString("N"))))
+    if (-not $Destination.StartsWith($RootPrefix) -or -not $Stage.StartsWith($RootPrefix)) {
+        throw "Installation paths must stay inside $ResolvedRoot"
     }
+    $BackupPath = $null
 
-    Copy-Item -LiteralPath $Source -Destination $Destination -Recurse -Force
-    if (-not (Test-Path -LiteralPath (Join-Path $Destination "SKILL.md"))) {
-        throw "Installation verification failed: $Destination"
+    try {
+        Copy-Item -LiteralPath $Source -Destination $Stage -Recurse -Force
+        if (-not (Test-Path -LiteralPath (Join-Path $Stage "SKILL.md"))) {
+            throw "Installation verification failed: $Stage"
+        }
+        if (Test-Path -LiteralPath $Destination) {
+            $BackupRoot = Join-Path $ResolvedRoot ".clinical-ai-agent-research-backups/$BackupStamp"
+            $BackupPath = [System.IO.Path]::GetFullPath((Join-Path $BackupRoot $Name))
+            if (-not $BackupPath.StartsWith($RootPrefix) -or (Test-Path -LiteralPath $BackupPath)) {
+                throw "Backup destination is unavailable: $BackupPath"
+            }
+            New-Item -ItemType Directory -Path $BackupRoot -Force | Out-Null
+            Move-Item -LiteralPath $Destination -Destination $BackupPath
+        }
+        try {
+            Move-Item -LiteralPath $Stage -Destination $Destination
+        }
+        catch {
+            if ($BackupPath -and (Test-Path -LiteralPath $BackupPath) -and -not (Test-Path -LiteralPath $Destination)) {
+                Move-Item -LiteralPath $BackupPath -Destination $Destination
+            }
+            throw
+        }
+    }
+    finally {
+        if (Test-Path -LiteralPath $Stage) {
+            Remove-Item -LiteralPath $Stage -Recurse -Force
+        }
     }
     Write-Host "Installed $Name -> $Destination"
 }
