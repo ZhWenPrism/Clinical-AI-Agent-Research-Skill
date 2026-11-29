@@ -13,21 +13,22 @@ usage() {
 
 while [[ $# -gt 0 ]]; do
   case "$1" in
-    --target)
-      target="$2"
+    --target|--codex-root|--claude-root)
+      if [[ $# -lt 2 || -z "$2" || "$2" == --* ]]; then
+        echo "Missing value for $1" >&2
+        usage >&2
+        exit 2
+      fi
+      case "$1" in
+        --target) target="$2" ;;
+        --codex-root) codex_root="$2" ;;
+        --claude-root) claude_root="$2" ;;
+      esac
       shift 2
       ;;
     --skip-dependencies)
       skip_dependencies=1
       shift
-      ;;
-    --codex-root)
-      codex_root="$2"
-      shift 2
-      ;;
-    --claude-root)
-      claude_root="$2"
-      shift 2
       ;;
     -h|--help)
       usage
@@ -150,24 +151,42 @@ install_skill_folder() {
   local source="$1"
   local name="$2"
   local root="$3"
-  local destination="${root}/${name}"
-  local backup_root="${root}/.clinical-ai-agent-research-backups/${backup_stamp}"
 
   [[ -f "${source}/SKILL.md" ]] || {
     echo "Invalid skill source: $source" >&2
-    exit 1
+    return 1
   }
+  mkdir -p -- "$root"
+  root="$(cd -- "$root" && pwd)"
+  local destination="${root}/${name}"
+  local backup_root="${root}/.clinical-ai-agent-research-backups/${backup_stamp}"
+  local stage
+  stage="$(mktemp -d "${root}/.clinical-ai-agent-research-stage.XXXXXX")"
+  [[ "$stage" == "$root"/.clinical-ai-agent-research-stage.* ]] || return 1
+  local backup=""
+  local payload="${stage}/${name}"
 
-  mkdir -p "$root"
-  if [[ -e "$destination" ]]; then
-    mkdir -p "$backup_root"
-    mv -- "$destination" "${backup_root}/${name}"
+  if ! cp -R -- "$source" "$payload" || [[ ! -f "${payload}/SKILL.md" ]]; then
+    rm -rf -- "$stage"
+    echo "Skill staging failed: $source" >&2
+    return 1
   fi
-  cp -R -- "$source" "$destination"
-  [[ -f "${destination}/SKILL.md" ]] || {
-    echo "Installation verification failed: $destination" >&2
-    exit 1
-  }
+  if [[ -e "$destination" ]]; then
+    backup="${backup_root}/${name}"
+    if ! mkdir -p -- "$backup_root" || [[ -e "$backup" ]] || ! mv -- "$destination" "$backup"; then
+      rm -rf -- "$stage"
+      echo "Cannot back up existing skill: $destination" >&2
+      return 1
+    fi
+  fi
+  if ! mv -- "$payload" "$destination"; then
+    if [[ -n "$backup" ]] && ! mv -- "$backup" "$destination"; then
+      echo "Previous skill retained at $backup" >&2
+    fi
+    rm -rf -- "$stage"
+    return 1
+  fi
+  rmdir -- "$stage"
   echo "Installed ${name} -> ${destination}"
 }
 
