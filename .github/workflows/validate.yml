@@ -31,6 +31,9 @@ jobs:
             exit 1
           }
 
+      - name: Run installer regressions
+        run: python -m unittest discover -s tests -v
+
       - name: Validate skill structure and lock manifest
         run: |
           python - <<'PY'

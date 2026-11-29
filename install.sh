@@ -13,21 +13,22 @@ usage() {
 
 while [[ $# -gt 0 ]]; do
   case "$1" in
-    --target)
-      target="$2"
+    --target|--codex-root|--claude-root)
+      if [[ $# -lt 2 || -z "$2" || "$2" == --* ]]; then
+        echo "Missing value for $1" >&2
+        usage >&2
+        exit 2
+      fi
+      case "$1" in
+        --target) target="$2" ;;
+        --codex-root) codex_root="$2" ;;
+        --claude-root) claude_root="$2" ;;
+      esac
       shift 2
       ;;
     --skip-dependencies)
       skip_dependencies=1
       shift
-      ;;
-    --codex-root)
-      codex_root="$2"
-      shift 2
-      ;;
-    --claude-root)
-      claude_root="$2"
-      shift 2
       ;;
     -h|--help)
       usage
