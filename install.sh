@@ -47,10 +47,12 @@ if [[ "$target" != "all" && "$target" != "codex" && "$target" != "claude" ]]; th
   exit 2
 fi
 
-command -v git >/dev/null 2>&1 || {
-  echo "Git is required." >&2
-  exit 1
-}
+if [[ "$skip_dependencies" -eq 0 ]]; then
+  command -v git >/dev/null 2>&1 || {
+    echo "Git is required." >&2
+    exit 1
+  }
+fi
 
 custom_skill_source="${script_root}/clinical-ai-agent-research"
 [[ -f "${custom_skill_source}/SKILL.md" ]] || {

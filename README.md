@@ -24,7 +24,7 @@ The same skill can be installed for Codex and Claude Code.
 
 ## Installation
 
-Clone the repository, then run the installer for the required platform. Git is required.
+Clone the repository, then run the installer for the required platform. Git is used to fetch the repository and the pinned supporting skills.
 
 ### Windows
 
@@ -44,7 +44,7 @@ cd Clinical-AI-Agent-Research-Skill
 ./install.sh --target codex
 ```
 
-Use `--target claude` or `--target all` as needed. Both installers can deploy the pinned supporting skills listed in `upstream-skills.lock.json`; pass the documented skip-dependencies option to install only this skill.
+Use `--target claude` or `--target all` as needed. Both installers can deploy the pinned supporting skills listed in `upstream-skills.lock.json`. With a local repository copy, `-SkipDependencies` (PowerShell) or `--skip-dependencies` (Bash) installs only this skill without Git or network access.
 
 ## Repository structure
 

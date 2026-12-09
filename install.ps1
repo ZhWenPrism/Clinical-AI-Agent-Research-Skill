@@ -148,7 +148,7 @@ function Install-SkillFolder {
     Write-Host "Installed $Name -> $Destination"
 }
 
-if (-not (Get-Command git -ErrorAction SilentlyContinue)) {
+if (-not $SkipDependencies -and -not (Get-Command git -ErrorAction SilentlyContinue)) {
     throw "Git is required. Install Git for Windows, then rerun this script."
 }
 
