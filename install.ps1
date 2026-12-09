@@ -180,7 +180,7 @@ $InstallRoots = @(
     }
 )
 
-$BackupStamp = Get-Date -Format "yyyyMMdd-HHmmss"
+$BackupStamp = (Get-Date -Format "yyyyMMdd-HHmmss") + "-" + [guid]::NewGuid().ToString("N")
 $TemporaryRoot = Join-Path ([System.IO.Path]::GetTempPath()) ("clinical-ai-agent-research-" + [guid]::NewGuid().ToString("N"))
 
 try {

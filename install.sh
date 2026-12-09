@@ -106,7 +106,7 @@ for root in "${install_roots[@]}"; do
 done
 install_roots=("${unique_roots[@]}")
 
-backup_stamp="$(date +%Y%m%d-%H%M%S)"
+backup_stamp="$(date +%Y%m%d-%H%M%S)-$$"
 temporary_root="$(mktemp -d "${TMPDIR:-/tmp}/clinical-ai-agent-research.XXXXXX")"
 cleanup() {
   if [[ -n "${temporary_root:-}" && -d "$temporary_root" ]]; then
