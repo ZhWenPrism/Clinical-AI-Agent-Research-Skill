@@ -148,7 +148,7 @@ function Install-SkillFolder {
     Write-Host "Installed $Name -> $Destination"
 }
 
-if (-not (Get-Command git -ErrorAction SilentlyContinue)) {
+if (-not $SkipDependencies -and -not (Get-Command git -ErrorAction SilentlyContinue)) {
     throw "Git is required. Install Git for Windows, then rerun this script."
 }
 
@@ -164,7 +164,23 @@ if ($Target -eq "All" -or $Target -eq "ClaudeCode") {
     $InstallRoots += $ClaudeRoot
 }
 
-$BackupStamp = Get-Date -Format "yyyyMMdd-HHmmss"
+$RootComparer = if ([System.Environment]::OSVersion.Platform -eq [System.PlatformID]::Win32NT) {
+    [System.StringComparer]::OrdinalIgnoreCase
+} else {
+    [System.StringComparer]::Ordinal
+}
+$SeenRoots = [System.Collections.Generic.HashSet[string]]::new($RootComparer)
+$InstallRoots = @(
+    foreach ($Root in $InstallRoots) {
+        $Resolved = [System.IO.Path]::GetFullPath($Root)
+        if ($Resolved.Length -gt [System.IO.Path]::GetPathRoot($Resolved).Length) {
+            $Resolved = $Resolved.TrimEnd([System.IO.Path]::DirectorySeparatorChar)
+        }
+        if ($SeenRoots.Add($Resolved)) { $Resolved }
+    }
+)
+
+$BackupStamp = (Get-Date -Format "yyyyMMdd-HHmmss") + "-" + [guid]::NewGuid().ToString("N")
 $TemporaryRoot = Join-Path ([System.IO.Path]::GetTempPath()) ("clinical-ai-agent-research-" + [guid]::NewGuid().ToString("N"))
 
 try {

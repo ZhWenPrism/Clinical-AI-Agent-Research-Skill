@@ -47,10 +47,12 @@ if [[ "$target" != "all" && "$target" != "codex" && "$target" != "claude" ]]; th
   exit 2
 fi
 
-command -v git >/dev/null 2>&1 || {
-  echo "Git is required." >&2
-  exit 1
-}
+if [[ "$skip_dependencies" -eq 0 ]]; then
+  command -v git >/dev/null 2>&1 || {
+    echo "Git is required." >&2
+    exit 1
+  }
+fi
 
 custom_skill_source="${script_root}/clinical-ai-agent-research"
 [[ -f "${custom_skill_source}/SKILL.md" ]] || {
@@ -92,7 +94,19 @@ if [[ "$target" == "all" || "$target" == "claude" ]]; then
   install_roots+=("$claude_root")
 fi
 
-backup_stamp="$(date +%Y%m%d-%H%M%S)"
+unique_roots=()
+for root in "${install_roots[@]}"; do
+  mkdir -p -- "$root"
+  resolved_root="$(cd -P -- "$root" && pwd -P)"
+  duplicate=0
+  for existing_root in "${unique_roots[@]-}"; do
+    [[ "$existing_root" != "$resolved_root" ]] || duplicate=1
+  done
+  [[ "$duplicate" -eq 1 ]] || unique_roots+=("$resolved_root")
+done
+install_roots=("${unique_roots[@]}")
+
+backup_stamp="$(date +%Y%m%d-%H%M%S)-$$"
 temporary_root="$(mktemp -d "${TMPDIR:-/tmp}/clinical-ai-agent-research.XXXXXX")"
 cleanup() {
   if [[ -n "${temporary_root:-}" && -d "$temporary_root" ]]; then
