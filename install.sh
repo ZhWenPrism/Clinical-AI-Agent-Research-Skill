@@ -92,6 +92,18 @@ if [[ "$target" == "all" || "$target" == "claude" ]]; then
   install_roots+=("$claude_root")
 fi
 
+unique_roots=()
+for root in "${install_roots[@]}"; do
+  mkdir -p -- "$root"
+  resolved_root="$(cd -P -- "$root" && pwd -P)"
+  duplicate=0
+  for existing_root in "${unique_roots[@]-}"; do
+    [[ "$existing_root" != "$resolved_root" ]] || duplicate=1
+  done
+  [[ "$duplicate" -eq 1 ]] || unique_roots+=("$resolved_root")
+done
+install_roots=("${unique_roots[@]}")
+
 backup_stamp="$(date +%Y%m%d-%H%M%S)"
 temporary_root="$(mktemp -d "${TMPDIR:-/tmp}/clinical-ai-agent-research.XXXXXX")"
 cleanup() {
