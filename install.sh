@@ -215,6 +215,18 @@ if [[ "$skip_dependencies" -eq 0 ]]; then
   orchestra_checkout="${temporary_root}/orchestra"
   get_pinned_sparse_repository "$kdense_repository" "$kdense_commit" "$kdense_checkout" "${kdense_skills[@]}"
   get_pinned_sparse_repository "$orchestra_repository" "$orchestra_commit" "$orchestra_checkout" "${orchestra_skills[@]}"
+  for spec in "${kdense_skills[@]}"; do
+    [[ -f "${kdense_checkout}/${spec#*=}/SKILL.md" ]] || {
+      echo "Invalid skill source: ${kdense_checkout}/${spec#*=}" >&2
+      exit 1
+    }
+  done
+  for spec in "${orchestra_skills[@]}"; do
+    [[ -f "${orchestra_checkout}/${spec#*=}/SKILL.md" ]] || {
+      echo "Invalid skill source: ${orchestra_checkout}/${spec#*=}" >&2
+      exit 1
+    }
+  done
 fi
 
 for root in "${install_roots[@]}"; do

@@ -201,6 +201,14 @@ try {
         $OrchestraCheckout = Join-Path $TemporaryRoot "orchestra"
         Get-PinnedSparseRepository -Repository $KDenseRepository -Commit $KDenseCommit -Skills $KDenseSkills -Destination $KDenseCheckout
         Get-PinnedSparseRepository -Repository $OrchestraRepository -Commit $OrchestraCommit -Skills $OrchestraSkills -Destination $OrchestraCheckout
+        foreach ($Group in @(@{ Checkout = $KDenseCheckout; Skills = $KDenseSkills }, @{ Checkout = $OrchestraCheckout; Skills = $OrchestraSkills })) {
+            foreach ($Skill in $Group.Skills) {
+                $Source = Join-Path $Group.Checkout $Skill.Source
+                if (-not (Test-Path -LiteralPath (Join-Path $Source "SKILL.md") -PathType Leaf)) {
+                    throw "Invalid skill source: $Source"
+                }
+            }
+        }
     }
 
     foreach ($Root in $InstallRoots) {

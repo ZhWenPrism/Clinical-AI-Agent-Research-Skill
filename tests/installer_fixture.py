@@ -24,7 +24,7 @@ def quote_ps(value):
     return "'" + str(value).replace("'", "''") + "'"
 
 
-def invoke(backend, repo, codex, claude, no_git=False, fixed_clock=False, skip=True):
+def invoke(backend, repo, codex, claude, no_git=False, fixed_clock=False, skip=True, prelude=""):
     approved = repo.parent.resolve()
     for candidate in (codex, claude):
         if not Path(candidate).resolve().is_relative_to(approved):
@@ -34,7 +34,7 @@ def invoke(backend, repo, codex, claude, no_git=False, fixed_clock=False, skip=T
     env = os.environ.copy()
     env.update(TEMP=str(scratch), TMP=str(scratch), TMPDIR=scratch.as_posix())
     if backend == "bash":
-        script = ""
+        script = prelude + "\n"
         if no_git:
             script += 'command() { if [[ "$1" == "-v" && "$2" == "git" ]]; then return 1; fi; builtin command "$@"; }\n'
         if fixed_clock:
@@ -46,7 +46,7 @@ def invoke(backend, repo, codex, claude, no_git=False, fixed_clock=False, skip=T
         if skip:
             args.append("--skip-dependencies")
     else:
-        script = '$ErrorActionPreference="Stop"\n'
+        script = '$ErrorActionPreference="Stop"\n' + prelude + "\n"
         if no_git:
             script += 'function Get-Command { [CmdletBinding()] param([string]$Name) if ($Name -eq "git") { return $null }; Microsoft.PowerShell.Core\\Get-Command @PSBoundParameters }\n'
         if fixed_clock:
