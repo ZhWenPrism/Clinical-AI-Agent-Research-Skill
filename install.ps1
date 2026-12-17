@@ -102,7 +102,7 @@ function Install-SkillFolder {
         [Parameter(Mandatory = $true)][string]$BackupStamp
     )
 
-    if (-not (Test-Path -LiteralPath (Join-Path $Source "SKILL.md"))) {
+    if (-not (Test-Path -LiteralPath (Join-Path $Source "SKILL.md") -PathType Leaf)) {
         throw "Invalid skill source: $Source"
     }
 
@@ -118,7 +118,7 @@ function Install-SkillFolder {
 
     try {
         Copy-Item -LiteralPath $Source -Destination $Stage -Recurse -Force
-        if (-not (Test-Path -LiteralPath (Join-Path $Stage "SKILL.md"))) {
+        if (-not (Test-Path -LiteralPath (Join-Path $Stage "SKILL.md") -PathType Leaf)) {
             throw "Installation verification failed: $Stage"
         }
         if (Test-Path -LiteralPath $Destination) {
@@ -152,7 +152,7 @@ if (-not $SkipDependencies -and -not (Get-Command git -ErrorAction SilentlyConti
     throw "Git is required. Install Git for Windows, then rerun this script."
 }
 
-if (-not (Test-Path -LiteralPath (Join-Path $CustomSkillSource "SKILL.md"))) {
+if (-not (Test-Path -LiteralPath (Join-Path $CustomSkillSource "SKILL.md") -PathType Leaf)) {
     throw "Run this installer from the cloned repository; the custom skill folder is missing."
 }
 
