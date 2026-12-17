@@ -114,6 +114,16 @@ function Install-SkillFolder {
     if (-not $Destination.StartsWith($RootPrefix) -or -not $Stage.StartsWith($RootPrefix)) {
         throw "Installation paths must stay inside $ResolvedRoot"
     }
+    $ResolvedSource = [System.IO.Path]::GetFullPath($Source).TrimEnd([System.IO.Path]::DirectorySeparatorChar)
+    $SourcePrefix = $ResolvedSource + [System.IO.Path]::DirectorySeparatorChar
+    $Comparison = if ([System.Environment]::OSVersion.Platform -eq [System.PlatformID]::Win32NT) {
+        [System.StringComparison]::OrdinalIgnoreCase
+    } else {
+        [System.StringComparison]::Ordinal
+    }
+    if ($ResolvedRoot.Equals($ResolvedSource, $Comparison) -or $ResolvedRoot.StartsWith($SourcePrefix, $Comparison) -or $Destination.Equals($ResolvedSource, $Comparison)) {
+        throw "Skill source and installation paths overlap: $Source -> $Destination"
+    }
     $BackupPath = $null
 
     try {

@@ -172,6 +172,12 @@ install_skill_folder() {
   }
   mkdir -p -- "$root"
   root="$(cd -- "$root" && pwd)"
+  local resolved_source
+  resolved_source="$(cd -P -- "$source" && pwd -P)"
+  if [[ "$root" == "$resolved_source" || "$root" == "$resolved_source/"* || "$resolved_source" == "$root/$name" ]]; then
+    echo "Skill source and installation paths overlap: $source -> $root/$name" >&2
+    return 1
+  fi
   local destination="${root}/${name}"
   local backup_root="${root}/.clinical-ai-agent-research-backups/${backup_stamp}"
   local stage
