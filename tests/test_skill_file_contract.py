@@ -16,7 +16,7 @@ class SkillFileContractTest(unittest.TestCase):
             target = Path(directory) / "skills"
             result = invoke("powershell", repo, target, target)
             self.assertNotEqual(result.returncode, 0)
-            self.assertIn("custom skill folder is missing", result.stderr)
+            self.assertIn("Run this installer", result.stderr)
             self.assertFalse((target / NAME).exists())
             self.assertFalse(list(target.glob(".clinical-ai-agent-research-stage*")))
 

@@ -264,7 +264,7 @@ try {
 }
 finally {
     foreach ($Root in $LockedRoots) {
-        Remove-Item -LiteralPath (Join-Path $Root ".clinical-ai-agent-research.lock") -ErrorAction Continue
+        Remove-Item -LiteralPath (Join-Path $Root ".clinical-ai-agent-research.lock") -Force -ErrorAction Continue
     }
     if (Test-Path -LiteralPath $TemporaryRoot) {
         Remove-Item -LiteralPath $TemporaryRoot -Recurse -Force
