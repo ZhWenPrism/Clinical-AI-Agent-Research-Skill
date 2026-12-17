@@ -69,6 +69,8 @@ $Tokens = $null
 $ParseErrors = $null
 $Ast = [System.Management.Automation.Language.Parser]::ParseFile(@@INSTALLER@@, [ref]$Tokens, [ref]$ParseErrors)
 if ($ParseErrors.Count -gt 0) { throw $ParseErrors[0].Message }
+$ResolverAst = $Ast.Find({ param($Node) $Node -is [System.Management.Automation.Language.FunctionDefinitionAst] -and $Node.Name -eq "Resolve-SkillDirectory" }, $true)
+if ($ResolverAst) { . ([scriptblock]::Create($ResolverAst.Extent.Text)) }
 $FunctionAst = $Ast.Find({ param($Node) $Node -is [System.Management.Automation.Language.FunctionDefinitionAst] -and $Node.Name -eq "Install-SkillFolder" }, $true)
 . ([scriptblock]::Create($FunctionAst.Extent.Text))
 Install-SkillFolder -Source @@SOURCE@@ -Name clinical-ai-agent-research -Root $ApprovedRoot -BackupStamp fixed

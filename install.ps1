@@ -94,6 +94,30 @@ function Get-PinnedSparseRepository {
     }
 }
 
+function Resolve-SkillDirectory {
+    param([string]$Path, [int]$Links = 0)
+
+    if ($Links -gt 32) { throw "Too many directory links: $Path" }
+    $Full = [System.IO.Path]::GetFullPath($Path)
+    $Parent = Split-Path -Parent $Full
+    if (-not $Parent -or $Parent -eq $Full) { return $Full }
+    $PhysicalParent = Resolve-SkillDirectory -Path $Parent -Links $Links
+    $Candidate = Join-Path $PhysicalParent (Split-Path -Leaf $Full)
+    $Item = Get-Item -LiteralPath $Candidate -Force -ErrorAction SilentlyContinue
+    if ($Item -and ($Item.Attributes -band [System.IO.FileAttributes]::ReparsePoint)) {
+        $TargetProperty = $Item.PSObject.Properties["Target"]
+        if (-not $TargetProperty -or -not $TargetProperty.Value) {
+            throw "Cannot resolve directory link: $Candidate"
+        }
+        $LinkTarget = [string]@($TargetProperty.Value)[0]
+        if (-not [System.IO.Path]::IsPathRooted($LinkTarget)) {
+            $LinkTarget = Join-Path $PhysicalParent $LinkTarget
+        }
+        return Resolve-SkillDirectory -Path $LinkTarget -Links ($Links + 1)
+    }
+    return $Candidate
+}
+
 function Install-SkillFolder {
     param(
         [Parameter(Mandatory = $true)][string]$Source,
@@ -102,11 +126,11 @@ function Install-SkillFolder {
         [Parameter(Mandatory = $true)][string]$BackupStamp
     )
 
-    if (-not (Test-Path -LiteralPath (Join-Path $Source "SKILL.md"))) {
+    if (-not (Test-Path -LiteralPath (Join-Path $Source "SKILL.md") -PathType Leaf)) {
         throw "Invalid skill source: $Source"
     }
 
-    $ResolvedRoot = [System.IO.Path]::GetFullPath($Root)
+    $ResolvedRoot = Resolve-SkillDirectory -Path $Root
     New-Item -ItemType Directory -Path $ResolvedRoot -Force | Out-Null
     $RootPrefix = $ResolvedRoot.TrimEnd([System.IO.Path]::DirectorySeparatorChar) + [System.IO.Path]::DirectorySeparatorChar
     $Destination = [System.IO.Path]::GetFullPath((Join-Path $ResolvedRoot $Name))
@@ -114,11 +138,21 @@ function Install-SkillFolder {
     if (-not $Destination.StartsWith($RootPrefix) -or -not $Stage.StartsWith($RootPrefix)) {
         throw "Installation paths must stay inside $ResolvedRoot"
     }
+    $ResolvedSource = (Resolve-SkillDirectory -Path $Source).TrimEnd([System.IO.Path]::DirectorySeparatorChar)
+    $SourcePrefix = $ResolvedSource + [System.IO.Path]::DirectorySeparatorChar
+    $Comparison = if ([System.Environment]::OSVersion.Platform -eq [System.PlatformID]::Win32NT) {
+        [System.StringComparison]::OrdinalIgnoreCase
+    } else {
+        [System.StringComparison]::Ordinal
+    }
+    if ($ResolvedRoot.Equals($ResolvedSource, $Comparison) -or $ResolvedRoot.StartsWith($SourcePrefix, $Comparison) -or $Destination.Equals($ResolvedSource, $Comparison)) {
+        throw "Skill source and installation paths overlap: $Source -> $Destination"
+    }
     $BackupPath = $null
 
     try {
         Copy-Item -LiteralPath $Source -Destination $Stage -Recurse -Force
-        if (-not (Test-Path -LiteralPath (Join-Path $Stage "SKILL.md"))) {
+        if (-not (Test-Path -LiteralPath (Join-Path $Stage "SKILL.md") -PathType Leaf)) {
             throw "Installation verification failed: $Stage"
         }
         if (Test-Path -LiteralPath $Destination) {
@@ -152,7 +186,7 @@ if (-not $SkipDependencies -and -not (Get-Command git -ErrorAction SilentlyConti
     throw "Git is required. Install Git for Windows, then rerun this script."
 }
 
-if (-not (Test-Path -LiteralPath (Join-Path $CustomSkillSource "SKILL.md"))) {
+if (-not (Test-Path -LiteralPath (Join-Path $CustomSkillSource "SKILL.md") -PathType Leaf)) {
     throw "Run this installer from the cloned repository; the custom skill folder is missing."
 }
 
@@ -172,7 +206,8 @@ $RootComparer = if ([System.Environment]::OSVersion.Platform -eq [System.Platfor
 $SeenRoots = [System.Collections.Generic.HashSet[string]]::new($RootComparer)
 $InstallRoots = @(
     foreach ($Root in $InstallRoots) {
-        $Resolved = [System.IO.Path]::GetFullPath($Root)
+        New-Item -ItemType Directory -Path $Root -Force | Out-Null
+        $Resolved = Resolve-SkillDirectory -Path $Root
         if ($Resolved.Length -gt [System.IO.Path]::GetPathRoot($Resolved).Length) {
             $Resolved = $Resolved.TrimEnd([System.IO.Path]::DirectorySeparatorChar)
         }
@@ -183,7 +218,18 @@ $InstallRoots = @(
 $BackupStamp = (Get-Date -Format "yyyyMMdd-HHmmss") + "-" + [guid]::NewGuid().ToString("N")
 $TemporaryRoot = Join-Path ([System.IO.Path]::GetTempPath()) ("clinical-ai-agent-research-" + [guid]::NewGuid().ToString("N"))
 
+$LockedRoots = [System.Collections.Generic.List[string]]::new()
 try {
+    foreach ($Root in $InstallRoots) {
+        $LockPath = Join-Path $Root ".clinical-ai-agent-research.lock"
+        try {
+            New-Item -ItemType Directory -Path $LockPath -ErrorAction Stop | Out-Null
+        }
+        catch {
+            throw "Installation already in progress: $Root"
+        }
+        $LockedRoots.Add($Root)
+    }
     New-Item -ItemType Directory -Path $TemporaryRoot -Force | Out-Null
 
     if (-not $SkipDependencies) {
@@ -191,6 +237,14 @@ try {
         $OrchestraCheckout = Join-Path $TemporaryRoot "orchestra"
         Get-PinnedSparseRepository -Repository $KDenseRepository -Commit $KDenseCommit -Skills $KDenseSkills -Destination $KDenseCheckout
         Get-PinnedSparseRepository -Repository $OrchestraRepository -Commit $OrchestraCommit -Skills $OrchestraSkills -Destination $OrchestraCheckout
+        foreach ($Group in @(@{ Checkout = $KDenseCheckout; Skills = $KDenseSkills }, @{ Checkout = $OrchestraCheckout; Skills = $OrchestraSkills })) {
+            foreach ($Skill in $Group.Skills) {
+                $Source = Join-Path $Group.Checkout $Skill.Source
+                if (-not (Test-Path -LiteralPath (Join-Path $Source "SKILL.md") -PathType Leaf)) {
+                    throw "Invalid skill source: $Source"
+                }
+            }
+        }
     }
 
     foreach ($Root in $InstallRoots) {
@@ -209,6 +263,9 @@ try {
     }
 }
 finally {
+    foreach ($Root in $LockedRoots) {
+        Remove-Item -LiteralPath (Join-Path $Root ".clinical-ai-agent-research.lock") -Force -ErrorAction Continue
+    }
     if (Test-Path -LiteralPath $TemporaryRoot) {
         Remove-Item -LiteralPath $TemporaryRoot -Recurse -Force
     }

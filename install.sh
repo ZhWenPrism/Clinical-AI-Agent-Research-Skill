@@ -108,12 +108,24 @@ install_roots=("${unique_roots[@]}")
 
 backup_stamp="$(date +%Y%m%d-%H%M%S)-$$"
 temporary_root="$(mktemp -d "${TMPDIR:-/tmp}/clinical-ai-agent-research.XXXXXX")"
+locked_roots=()
 cleanup() {
+  local locked_root
+  for locked_root in "${locked_roots[@]-}"; do
+    [[ -z "$locked_root" ]] || rmdir -- "$locked_root/.clinical-ai-agent-research.lock" || true
+  done
   if [[ -n "${temporary_root:-}" && -d "$temporary_root" ]]; then
     rm -rf -- "$temporary_root"
   fi
 }
 trap cleanup EXIT
+for root in "${install_roots[@]}"; do
+  if ! mkdir -- "$root/.clinical-ai-agent-research.lock" 2>/dev/null; then
+    echo "Installation already in progress: $root" >&2
+    exit 1
+  fi
+  locked_roots+=("$root")
+done
 
 git_with_retry() {
   local repository_dir="$1"
@@ -172,6 +184,12 @@ install_skill_folder() {
   }
   mkdir -p -- "$root"
   root="$(cd -- "$root" && pwd)"
+  local resolved_source
+  resolved_source="$(cd -P -- "$source" && pwd -P)"
+  if [[ "$root" == "$resolved_source" || "$root" == "$resolved_source/"* || "$resolved_source" == "$root/$name" ]]; then
+    echo "Skill source and installation paths overlap: $source -> $root/$name" >&2
+    return 1
+  fi
   local destination="${root}/${name}"
   local backup_root="${root}/.clinical-ai-agent-research-backups/${backup_stamp}"
   local stage
@@ -209,6 +227,18 @@ if [[ "$skip_dependencies" -eq 0 ]]; then
   orchestra_checkout="${temporary_root}/orchestra"
   get_pinned_sparse_repository "$kdense_repository" "$kdense_commit" "$kdense_checkout" "${kdense_skills[@]}"
   get_pinned_sparse_repository "$orchestra_repository" "$orchestra_commit" "$orchestra_checkout" "${orchestra_skills[@]}"
+  for spec in "${kdense_skills[@]}"; do
+    [[ -f "${kdense_checkout}/${spec#*=}/SKILL.md" ]] || {
+      echo "Invalid skill source: ${kdense_checkout}/${spec#*=}" >&2
+      exit 1
+    }
+  done
+  for spec in "${orchestra_skills[@]}"; do
+    [[ -f "${orchestra_checkout}/${spec#*=}/SKILL.md" ]] || {
+      echo "Invalid skill source: ${orchestra_checkout}/${spec#*=}" >&2
+      exit 1
+    }
+  done
 fi
 
 for root in "${install_roots[@]}"; do
