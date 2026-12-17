@@ -94,6 +94,30 @@ function Get-PinnedSparseRepository {
     }
 }
 
+function Resolve-SkillDirectory {
+    param([string]$Path, [int]$Links = 0)
+
+    if ($Links -gt 32) { throw "Too many directory links: $Path" }
+    $Full = [System.IO.Path]::GetFullPath($Path)
+    $Parent = Split-Path -Parent $Full
+    if (-not $Parent -or $Parent -eq $Full) { return $Full }
+    $PhysicalParent = Resolve-SkillDirectory -Path $Parent -Links $Links
+    $Candidate = Join-Path $PhysicalParent (Split-Path -Leaf $Full)
+    $Item = Get-Item -LiteralPath $Candidate -Force -ErrorAction SilentlyContinue
+    if ($Item -and ($Item.Attributes -band [System.IO.FileAttributes]::ReparsePoint)) {
+        $TargetProperty = $Item.PSObject.Properties["Target"]
+        if (-not $TargetProperty -or -not $TargetProperty.Value) {
+            throw "Cannot resolve directory link: $Candidate"
+        }
+        $LinkTarget = [string]@($TargetProperty.Value)[0]
+        if (-not [System.IO.Path]::IsPathRooted($LinkTarget)) {
+            $LinkTarget = Join-Path $PhysicalParent $LinkTarget
+        }
+        return Resolve-SkillDirectory -Path $LinkTarget -Links ($Links + 1)
+    }
+    return $Candidate
+}
+
 function Install-SkillFolder {
     param(
         [Parameter(Mandatory = $true)][string]$Source,
@@ -106,7 +130,7 @@ function Install-SkillFolder {
         throw "Invalid skill source: $Source"
     }
 
-    $ResolvedRoot = [System.IO.Path]::GetFullPath($Root)
+    $ResolvedRoot = Resolve-SkillDirectory -Path $Root
     New-Item -ItemType Directory -Path $ResolvedRoot -Force | Out-Null
     $RootPrefix = $ResolvedRoot.TrimEnd([System.IO.Path]::DirectorySeparatorChar) + [System.IO.Path]::DirectorySeparatorChar
     $Destination = [System.IO.Path]::GetFullPath((Join-Path $ResolvedRoot $Name))
@@ -114,7 +138,7 @@ function Install-SkillFolder {
     if (-not $Destination.StartsWith($RootPrefix) -or -not $Stage.StartsWith($RootPrefix)) {
         throw "Installation paths must stay inside $ResolvedRoot"
     }
-    $ResolvedSource = [System.IO.Path]::GetFullPath($Source).TrimEnd([System.IO.Path]::DirectorySeparatorChar)
+    $ResolvedSource = (Resolve-SkillDirectory -Path $Source).TrimEnd([System.IO.Path]::DirectorySeparatorChar)
     $SourcePrefix = $ResolvedSource + [System.IO.Path]::DirectorySeparatorChar
     $Comparison = if ([System.Environment]::OSVersion.Platform -eq [System.PlatformID]::Win32NT) {
         [System.StringComparison]::OrdinalIgnoreCase
@@ -182,7 +206,8 @@ $RootComparer = if ([System.Environment]::OSVersion.Platform -eq [System.Platfor
 $SeenRoots = [System.Collections.Generic.HashSet[string]]::new($RootComparer)
 $InstallRoots = @(
     foreach ($Root in $InstallRoots) {
-        $Resolved = [System.IO.Path]::GetFullPath($Root)
+        New-Item -ItemType Directory -Path $Root -Force | Out-Null
+        $Resolved = Resolve-SkillDirectory -Path $Root
         if ($Resolved.Length -gt [System.IO.Path]::GetPathRoot($Resolved).Length) {
             $Resolved = $Resolved.TrimEnd([System.IO.Path]::DirectorySeparatorChar)
         }
