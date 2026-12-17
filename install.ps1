@@ -218,7 +218,18 @@ $InstallRoots = @(
 $BackupStamp = (Get-Date -Format "yyyyMMdd-HHmmss") + "-" + [guid]::NewGuid().ToString("N")
 $TemporaryRoot = Join-Path ([System.IO.Path]::GetTempPath()) ("clinical-ai-agent-research-" + [guid]::NewGuid().ToString("N"))
 
+$LockedRoots = [System.Collections.Generic.List[string]]::new()
 try {
+    foreach ($Root in $InstallRoots) {
+        $LockPath = Join-Path $Root ".clinical-ai-agent-research.lock"
+        try {
+            New-Item -ItemType Directory -Path $LockPath -ErrorAction Stop | Out-Null
+        }
+        catch {
+            throw "Installation already in progress: $Root"
+        }
+        $LockedRoots.Add($Root)
+    }
     New-Item -ItemType Directory -Path $TemporaryRoot -Force | Out-Null
 
     if (-not $SkipDependencies) {
@@ -252,6 +263,9 @@ try {
     }
 }
 finally {
+    foreach ($Root in $LockedRoots) {
+        Remove-Item -LiteralPath (Join-Path $Root ".clinical-ai-agent-research.lock") -ErrorAction Continue
+    }
     if (Test-Path -LiteralPath $TemporaryRoot) {
         Remove-Item -LiteralPath $TemporaryRoot -Recurse -Force
     }

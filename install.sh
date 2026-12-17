@@ -108,12 +108,24 @@ install_roots=("${unique_roots[@]}")
 
 backup_stamp="$(date +%Y%m%d-%H%M%S)-$$"
 temporary_root="$(mktemp -d "${TMPDIR:-/tmp}/clinical-ai-agent-research.XXXXXX")"
+locked_roots=()
 cleanup() {
+  local locked_root
+  for locked_root in "${locked_roots[@]-}"; do
+    [[ -z "$locked_root" ]] || rmdir -- "$locked_root/.clinical-ai-agent-research.lock" || true
+  done
   if [[ -n "${temporary_root:-}" && -d "$temporary_root" ]]; then
     rm -rf -- "$temporary_root"
   fi
 }
 trap cleanup EXIT
+for root in "${install_roots[@]}"; do
+  if ! mkdir -- "$root/.clinical-ai-agent-research.lock" 2>/dev/null; then
+    echo "Installation already in progress: $root" >&2
+    exit 1
+  fi
+  locked_roots+=("$root")
+done
 
 git_with_retry() {
   local repository_dir="$1"
